@@ -1,0 +1,46 @@
+# Déploiement Render (offre gratuite) : Dashboard Render > New > Blueprint > ce dépôt.
+# Les variables "sync: false" sont demandées par Render à la création.
+services:
+  - type: web
+    name: aurora-store
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/categories
+    envVars:
+      - key: MONGO_URL
+        sync: false
+      - key: DB_NAME
+        value: gstore
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: lax
+      - key: SEED_DEMO_ACCOUNTS
+        value: "false"
+      - key: SEED_DEMO_PRODUCTS
+        value: "false"
+      - key: STORAGE_BACKEND
+        value: mongo
+      # Render gratuit bloque le SMTP : envoi par l'API HTTPS de Brevo
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: Aurora
+      - key: ADMIN_NOTIFY_EMAIL
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

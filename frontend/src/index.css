@@ -1,0 +1,66 @@
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    :root {
+        --background: 0 0% 100%;
+        --foreground: 0 0% 4%;
+        --card: 0 0% 100%;
+        --card-foreground: 0 0% 4%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 0 0% 4%;
+        --primary: 0 0% 4%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 0 0% 95%;
+        --secondary-foreground: 0 0% 4%;
+        --muted: 0 0% 95%;
+        --muted-foreground: 0 0% 40%;
+        --accent: 72 100% 50%;
+        --accent-foreground: 0 0% 4%;
+        --destructive: 0 85% 55%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 0 0% 88%;
+        --input: 0 0% 82%;
+        --ring: 0 0% 4%;
+        --radius: 0.25rem;
+    }
+}
+
+@layer base {
+    * { @apply border-border; }
+    body {
+        @apply bg-background text-foreground;
+        font-family: 'Archivo', sans-serif;
+        -webkit-font-smoothing: antialiased;
+    }
+    ::selection { background: #D4FF00; color: #0A0A0A; }
+}
+
+@layer components {
+    .font-display { font-family: 'Anton', sans-serif; letter-spacing: 0.01em; text-transform: uppercase; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+    .eyebrow { @apply text-[11px] font-bold uppercase tracking-[0.2em] text-neutral-500; }
+    .btn { @apply inline-flex items-center justify-center gap-2 px-6 h-12 text-sm font-bold uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed; transition: background-color .2s, color .2s, transform .15s; }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { @apply btn bg-neutral-950 text-white hover:bg-[#D4FF00] hover:text-neutral-950; }
+    .btn-volt { @apply btn bg-[#D4FF00] text-neutral-950 hover:bg-white; }
+    .btn-outline { @apply btn border-2 border-neutral-950 text-neutral-950 hover:bg-neutral-950 hover:text-white; }
+    .btn-sm { @apply h-9 px-4 text-xs; }
+    .input { @apply w-full h-11 px-3 border border-neutral-300 bg-white text-sm outline-none focus:border-neutral-950 focus:ring-1 focus:ring-neutral-950; transition: border-color .2s; }
+    .textarea { @apply w-full px-3 py-2 border border-neutral-300 bg-white text-sm outline-none focus:border-neutral-950 min-h-[90px]; }
+    .label { @apply block text-xs font-bold uppercase tracking-wider mb-1.5; }
+    .chip { @apply inline-flex items-center px-3 h-9 border text-sm font-medium cursor-pointer select-none; transition: background-color .15s, color .15s, border-color .15s; }
+    .chip-on { @apply bg-neutral-950 text-white border-neutral-950; }
+    .chip-off { @apply bg-white text-neutral-900 border-neutral-300 hover:border-neutral-950; }
+    .card-flat { @apply bg-white border border-neutral-200; }
+    .admin-table th { @apply text-left text-[11px] uppercase tracking-wider text-neutral-500 font-bold py-3 px-3 border-b border-neutral-200; }
+    .admin-table td { @apply py-3 px-3 border-b border-neutral-100 text-sm align-top; }
+}
+
+.fade-up { animation: fadeUp .6s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.marquee { animation: marquee 28s linear infinite; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.grain::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .08; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
