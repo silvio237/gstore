@@ -40,7 +40,7 @@ export const Footer = () => (
     </div>
     <div className="border-t border-neutral-800">
       <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-6 flex flex-col md:flex-row justify-between gap-2 text-xs text-neutral-500">
-        <span>© {new Date().getFullYear()} g_store — Tous droits réservés. Les marques citées appartiennent à leurs propriétaires.</span>
+        <span>© {new Date().getFullYear()} Aurora — Tous droits réservés. Les marques citées appartiennent à leurs propriétaires.</span>
         <span>Paiement sécurisé SSL · Conforme RGPD</span>
       </div>
     </div>

@@ -198,6 +198,17 @@ async def require_admin(request: Request):
     return u
 
 
+_BG_TASKS = set()
+
+
+def bg(coro):
+    """Lance une tâche de fond en gardant une référence (sinon Python peut l'abandonner avant la fin de l'envoi)."""
+    t = asyncio.create_task(coro)
+    _BG_TASKS.add(t)
+    t.add_done_callback(_BG_TASKS.discard)
+    return t
+
+
 def is_pro(u) -> bool:
     return bool(u) and u.get("pro_status") == "approved"
 
@@ -208,11 +219,11 @@ def is_pro(u) -> bool:
 # Par défaut : Resend si RESEND_API_KEY existe, Brevo si BREVO_API_KEY existe,
 # SMTP si SMTP_HOST existe, sinon console.
 
-EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "g_store")
+EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "Aurora").strip()
 EMAIL_FROM = os.environ.get(
     "EMAIL_FROM",
     "onboarding@resend.dev",
-)
+).strip()
 EMAIL_REPLY_TO = os.environ.get("EMAIL_REPLY_TO")
 
 EMAIL_PROVIDER = (
@@ -482,7 +493,7 @@ async def send_email(*, to: str, subject: str, html: str):
         async with httpx.AsyncClient(timeout=30) as c:
             resp = await c.post(
                 "https://api.brevo.com/v3/smtp/email",
-                headers={"api-key": os.environ["BREVO_API_KEY"]},
+                headers={"api-key": os.environ["BREVO_API_KEY"].strip(), "accept": "application/json"},
                 json=payload,
             )
 

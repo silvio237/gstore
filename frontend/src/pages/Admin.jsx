@@ -3,9 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AdminProducts from "./admin/AdminProducts";
 import AdminOrders from "./admin/AdminOrders";
-import { AdminOverview, AdminPros, AdminQuotes, AdminReturns, AdminPromos, AdminMessages } from "./admin/AdminMisc";
+import { AdminOverview, AdminPros, AdminQuotes, AdminReturns, AdminPromos, AdminMessages, AdminEmails } from "./admin/AdminMisc";
 
-const TABS = [["overview", "Tableau de bord"], ["products", "Produits & stocks"], ["orders", "Commandes"], ["pros", "Comptes pros"], ["quotes", "Devis"], ["returns", "Retours"], ["promos", "Codes promo"], ["messages", "Messages"]];
+const TABS = [["overview", "Tableau de bord"], ["products", "Produits & stocks"], ["orders", "Commandes"], ["pros", "Comptes pros"], ["quotes", "Devis"], ["returns", "Retours"], ["promos", "Codes promo"], ["messages", "Messages"], ["emails", "E-mails"]];
 
 export default function Admin() {
   const { user, isAdmin } = useAuth();
@@ -14,7 +14,7 @@ export default function Admin() {
   useEffect(() => { if (user === false) nav("/connexion?next=/admin"); }, [user, nav]);
   if (user && !isAdmin) return <div className="py-32 text-center" data-testid="admin-forbidden"><p className="font-display text-4xl">Accès refusé</p><p className="text-neutral-500 mt-2">Cette page est réservée à l'administrateur.</p></div>;
   if (!isAdmin) return <div className="py-32 text-center text-neutral-400">Chargement…</div>;
-  const View = { overview: () => <AdminOverview go={setTab} />, products: AdminProducts, orders: AdminOrders, pros: AdminPros, quotes: AdminQuotes, returns: AdminReturns, promos: AdminPromos, messages: AdminMessages }[tab];
+  const View = { overview: () => <AdminOverview go={setTab} />, products: AdminProducts, orders: AdminOrders, pros: AdminPros, quotes: AdminQuotes, returns: AdminReturns, promos: AdminPromos, messages: AdminMessages, emails: AdminEmails }[tab];
   return (
     <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-10 grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-10" data-testid="admin-page">
       <aside className="min-w-0">

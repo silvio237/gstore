@@ -113,7 +113,7 @@ export function Register() {
       if (isProReq) body.pro = { company: f.company, siret: f.siret, vat_number: f.vat_number, activity: f.activity, phone: f.phone };
       const { data } = await api.post("/auth/register", body);
       setUser(data);
-      toast.success(isProReq ? "Compte créé — votre demande pro est en cours de validation" : "Bienvenue sur g_store !");
+      toast.success(isProReq ? "Compte créé — votre demande pro est en cours de validation" : "Bienvenue sur Aurora !");
       nav("/compte");
     } catch (e2) {
       setErr(errMsg(e2));

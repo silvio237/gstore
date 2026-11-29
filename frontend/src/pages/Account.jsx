@@ -96,7 +96,7 @@ function ProTab() {
               <div key={q.id} className="card-flat p-4" data-testid={`quote-${q.number}`}>
                 <div className="flex flex-wrap items-center gap-3"><span className="font-mono font-bold">{q.number}</span><span className="text-sm text-neutral-500">{dateFr(q.created_at)}</span><StatusPill s={q.status} map={QUOTE_STATUS} />{q.proposed_amount_ht && <span className="ml-auto font-bold">{eur(q.proposed_amount_ht)} HT</span>}</div>
                 <p className="text-sm mt-2">{q.items.map((i) => `${i.name} × ${i.qty}`).join(" · ")}</p>
-                {q.admin_reply && <p className="text-sm mt-2 bg-neutral-100 p-3">Réponse g_store : {q.admin_reply}</p>}
+                {q.admin_reply && <p className="text-sm mt-2 bg-neutral-100 p-3">Réponse Aurora : {q.admin_reply}</p>}
               </div>
             ))}
           </div>

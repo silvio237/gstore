@@ -152,3 +152,33 @@ export function AdminMessages() {
   useEffect(() => { api.get("/admin/messages").then((r) => setList(r.data)); }, []);
   return <div className="space-y-3" data-testid="admin-messages">{list.map((m) => <div key={m.id} className="card-flat p-4 text-sm"><p className="font-bold">{m.subject || "Sans objet"} — {m.name} &lt;{m.email}&gt; <span className="font-normal text-neutral-500">· {dateFr(m.created_at)}</span></p><p className="mt-2 whitespace-pre-wrap">{m.message}</p></div>)}{!list.length && <p className="text-neutral-500">Aucun message.</p>}</div>;
 }
+
+export function AdminEmails() {
+  const [d, setD] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState(null);
+  const load = () => api.get("/admin/emails").then((r) => setD(r.data));
+  useEffect(() => { load(); }, []);
+  const test = async () => {
+    setBusy(true); setRes(null);
+    try { const r = await api.post("/admin/emails/test"); setRes(r.data); r.data.ok ? toast.success(`E-mail de test envoyé à ${r.data.to}`) : toast.error("Échec de l'envoi"); }
+    catch (e) { toast.error(errMsg(e)); }
+    setBusy(false); load();
+  };
+  if (!d) return null;
+  return (
+    <div className="space-y-6" data-testid="admin-emails">
+      <div className="card-flat p-5 text-sm space-y-1">
+        <p>Service d'envoi : <b>{d.provider}</b>{d.provider === "brevo" && !d.brevo_key_set && <span className="text-red-600"> — BREVO_API_KEY manquante</span>}{d.provider === "console" && <span className="text-red-600"> — aucun service configuré, les e-mails ne partent pas</span>}</p>
+        <p>Expéditeur : <b>{d.from}</b></p>
+        <p>Notifications admin : <b>{d.admin_notify || "non défini (ADMIN_NOTIFY_EMAIL)"}</b></p>
+        <button onClick={test} disabled={busy} className="btn-primary mt-3" data-testid="email-test-btn">{busy ? "Envoi…" : "Envoyer un e-mail de test"}</button>
+        {res && !res.ok && <p className="mt-3 bg-red-50 border border-red-200 p-3 font-mono text-xs break-all" data-testid="email-test-error">{res.error}</p>}
+        {res && res.ok && <p className="mt-3 bg-green-50 border border-green-200 p-3">Envoyé à {res.to}. Vérifiez aussi le dossier spam.</p>}
+      </div>
+      <div className="overflow-x-auto"><table className="admin-table w-full text-sm"><tbody>
+        {d.logs.map((l, i) => <tr key={i}><td className="whitespace-nowrap">{dateFr(l.at)}</td><td>{l.to}</td><td>{l.subject}</td><td className={l.status === "sent" ? "text-green-700 font-bold" : "text-red-600 font-bold"}>{l.status === "sent" ? "envoyé" : "échec"}</td><td className="font-mono text-xs break-all">{l.error || ""}</td></tr>)}
+      </tbody></table>{!d.logs.length && <p className="text-neutral-500">Aucun envoi enregistré.</p>}</div>
+    </div>
+  );
+}

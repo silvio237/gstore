@@ -1,6 +1,5 @@
 import io
 import os
-import random
 from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 
@@ -24,7 +23,7 @@ from pydantic import BaseModel, Field, EmailStr
 
 from core import (db, set_cookie, EMAIL_PROVIDER, client, now, now_iso, new_id, hash_password, verify_password, set_auth_cookies, clear_auth_cookies,
                   decode_token, create_access_token, create_refresh_token, public_user, get_optional_user, get_current_user, require_admin,
-                  is_pro, send_email_safe, email_layout, VAT_RATE)
+                  is_pro, send_email_safe, send_email, email_layout, bg, VAT_RATE, EMAIL_FROM, EMAIL_FROM_NAME)
 from seed_data import build_products, slugify
 from storage import APP_NAME, init_storage, put_object, get_object
 
@@ -46,7 +45,10 @@ def safe_origin(origin: str) -> str:
 stripe.api_key = os.environ.get("STRIPE_SECRET_KEY")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 
-app = FastAPI()
+IS_PRODUCTION = os.environ.get("COOKIE_SECURE", "true").strip().lower() == "true"
+# Documentation de l'API (/docs, /redoc, /openapi.json) : fermée en production sauf ENABLE_API_DOCS=true
+_DOCS = os.environ.get("ENABLE_API_DOCS", "false" if IS_PRODUCTION else "true").strip().lower() == "true"
+app = FastAPI(docs_url="/docs" if _DOCS else None, redoc_url="/redoc" if _DOCS else None, openapi_url="/openapi.json" if _DOCS else None)
 api = APIRouter(prefix="/api")
 
 CATEGORIES = [
@@ -64,6 +66,13 @@ SHIP_B2B = {"carton": ("Transport carton (3-7 jours)", 15.0), "palette": ("Trans
 FREE_B2B = 600.0
 ORDER_STATUSES = ["pending_payment", "paid", "preparing", "shipped", "delivered", "cancelled"]
 STATUS_FR = {"pending_payment": "En attente de paiement", "paid": "Payée", "preparing": "En préparation", "shipped": "Expédiée", "delivered": "Livrée", "cancelled": "Annulée"}
+
+
+ORDER_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sans 0/O/1/I pour éviter les confusions
+
+
+def order_number():
+    return f"AU-{now().strftime('%y%m%d')}-{''.join(secrets.choice(ORDER_ALPHABET) for _ in range(8))}"
 
 
 def r2(x):
@@ -264,14 +273,14 @@ async def mark_order_paid(order_id, extra=None):
         o = await db.orders.find_one({"id": order_id}, {"_id": 0})
         body = (f'<p>Bonjour {escape(o["name"])},</p><p>Merci pour votre commande <strong>{escape(o["number"])}</strong>. '
                 f'Le paiement est confirmé et nous préparons votre colis.</p>{order_lines_html(o)}')
-        asyncio.create_task(send_email_safe(o["email"], f"Aurora — Commande {o['number']} confirmée", email_layout("Commande confirmée", body)))
+        bg(send_email_safe(o["email"], f"Aurora — Commande {o['number']} confirmée", email_layout("Commande confirmée", body)))
         notify_admin(f"Nouvelle commande payée {o['number']} — {o['total']:.2f} €", admin_order_body(o))
 
 
 def notify_admin(subject, body):
     to = os.environ.get("ADMIN_NOTIFY_EMAIL")
     if to:
-        asyncio.create_task(send_email_safe(to, f"Aurora admin — {subject}", email_layout(subject, body)))
+        bg(send_email_safe(to, f"Aurora admin — {subject}", email_layout(subject, body)))
 
 
 def admin_order_body(o):
@@ -286,7 +295,7 @@ def admin_order_body(o):
 async def notify_order_received(o):
     body = (f'<p>Bonjour {escape(o["name"])},</p><p>Votre commande <strong>{escape(o["number"])}</strong> est enregistrée en '
             f'<strong>paiement par virement / différé</strong>. Elle sera préparée dès validation du paiement par notre équipe.</p>{order_lines_html(o)}')
-    asyncio.create_task(send_email_safe(o["email"], f"Aurora — Commande {o['number']} enregistrée", email_layout("Commande enregistrée", body)))
+    bg(send_email_safe(o["email"], f"Aurora — Commande {o['number']} enregistrée", email_layout("Commande enregistrée", body)))
     notify_admin(f"Nouvelle commande virement {o['number']} — {o['total']:.2f} € à valider", admin_order_body(o))
 
 
@@ -413,7 +422,7 @@ async def forgot(data: ForgotIn):
         except Exception:  # image sans tzdata
             sent_at = now().strftime("%Hh%M UTC")
         # l'heure dans l'objet évite que Gmail regroupe les demandes successives dans une même conversation
-        asyncio.create_task(send_email_safe(user["email"], f"Aurora — Réinitialisation du mot de passe ({sent_at})", email_layout("Mot de passe oublié", body, link, "Choisir un nouveau mot de passe")))
+        bg(send_email_safe(user["email"], f"Aurora — Réinitialisation du mot de passe ({sent_at})", email_layout("Mot de passe oublié", body, link, "Choisir un nouveau mot de passe")))
     return {"ok": True}
 
 
@@ -511,14 +520,14 @@ async def create_return(data: ReturnIn, user=Depends(get_current_user)):
         if not l or it.qty > l["qty"] - already.get(it.variant_id, 0):
             raise HTTPException(400, "Article ou quantité invalide (retour déjà demandé ?)")
         items.append({"variant_id": it.variant_id, "product_id": l["product_id"], "name": l["name"], "size": l["size"], "color": l["color"], "qty": it.qty})
-    ret = {"id": new_id("ret"), "number": f"RET-{random.randint(100000, 999999)}", "order_id": o["id"], "order_number": o["number"], "user_id": user["user_id"],
+    ret = {"id": new_id("ret"), "number": f"RET-{''.join(secrets.choice(ORDER_ALPHABET) for _ in range(8))}", "order_id": o["id"], "order_number": o["number"], "user_id": user["user_id"],
            "email": user["email"], "name": user["name"], "items": items, "reason": data.reason, "status": "requested", "admin_note": "", "created_at": now_iso()}
     await db.returns.insert_one(dict(ret))
     notify_admin(f"Demande de retour {ret['number']}", f"<p>{escape(user['name'])} ({escape(user['email'])}) — commande {escape(o['number'])}</p><p>Motif : {escape(data.reason)}</p>")
     date_fr = now().strftime("%d/%m/%Y à %H:%M")
     body = (f'<p>Bonjour {escape(user["name"])},</p><p>Nous accusons réception de votre demande de retour <strong>{ret["number"]}</strong> '
             f'pour la commande {escape(o["number"])}, enregistrée le <strong>{date_fr} (UTC)</strong>.</p><p>Notre équipe vous répondra sous 48h ouvrées.</p>')
-    asyncio.create_task(send_email_safe(user["email"], f"Aurora — Accusé de réception retour {ret['number']}", email_layout("Demande de retour reçue", body)))
+    bg(send_email_safe(user["email"], f"Aurora — Accusé de réception retour {ret['number']}", email_layout("Demande de retour reçue", body)))
     return clean(ret)
 
 
@@ -550,7 +559,7 @@ async def create_quote(data: QuoteRequestIn, user=Depends(get_current_user)):
         if p:
             items.append({"product_id": p["id"], "name": p["name"], "sku": p["sku"], "qty": it.qty, "note": it.note,
                           "catalog_price_ht": tier_price(p, it.qty), "image": (p.get("images") or [""])[0]})
-    q = {"id": new_id("qt"), "number": f"DEV-{random.randint(100000, 999999)}", "user_id": user["user_id"], "email": user["email"], "name": user["name"],
+    q = {"id": new_id("qt"), "number": f"DEV-{''.join(secrets.choice(ORDER_ALPHABET) for _ in range(8))}", "user_id": user["user_id"], "email": user["email"], "name": user["name"],
          "company": (user.get("company") or {}).get("company", ""), "items": items, "message": data.message, "status": "pending",
          "proposed_amount_ht": None, "admin_reply": "", "created_at": now_iso()}
     await db.quotes.insert_one(dict(q))
@@ -664,7 +673,7 @@ async def checkout(data: CheckoutIn, request: Request):
     if cart["shipping_method"] != "relay" and not (data.address.line1 and data.address.postal_code and data.address.city):
         raise HTTPException(400, "Adresse de livraison incomplète")
     await reserve_stock(cart["lines"])
-    order = {"id": new_id("ord"), "number": f"GS-{now().strftime('%y%m%d')}-{random.randint(1000, 9999)}",
+    order = {"id": new_id("ord"), "number": order_number(),
              "user_id": user["user_id"] if user else None, "email": data.email.lower(), "name": data.name, "phone": data.phone,
              "customer_type": cart["mode"], "company": (user or {}).get("company") if pro else None,
              "address": data.address.model_dump(), "relay_point": data.relay_point, "payment_method": data.payment_method,
@@ -766,6 +775,9 @@ async def payment_cancel(order_id: str):
 
 @api.post("/stripe/webhook")
 async def stripe_webhook(request: Request):
+    if not STRIPE_WEBHOOK_SECRET:  # sans secret, une signature forgée avec une clé vide serait acceptée
+        logger.error("Webhook Stripe reçu mais STRIPE_WEBHOOK_SECRET n'est pas défini : appel refusé")
+        raise HTTPException(503, "Webhook non configuré")
     payload = await request.body()
     try:
         event = stripe.Webhook.construct_event(payload, request.headers.get("stripe-signature", ""), STRIPE_WEBHOOK_SECRET)
@@ -788,6 +800,8 @@ async def stripe_webhook(request: Request):
 
 @api.get("/files/{path:path}")
 async def serve_file(path: str):
+    if ".." in path.split("/") or path.startswith("/") or "\\" in path:
+        raise HTTPException(404, "Fichier introuvable")
     rec = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
     if not rec:
         raise HTTPException(404, "Fichier introuvable")
@@ -956,7 +970,7 @@ async def admin_update_order(oid: str, data: OrderStatusIn):
     if data.status == "shipped" and o["status"] != "shipped":
         trk = f"<p>Transporteur : <strong>{escape(sets['carrier'] or 'non précisé')}</strong><br>N° de suivi : <strong>{escape(sets['tracking_number'] or '—')}</strong></p>"
         body = f'<p>Bonjour {escape(o["name"])},</p><p>Bonne nouvelle : votre commande <strong>{escape(o["number"])}</strong> a été expédiée.</p>{trk}'
-        asyncio.create_task(send_email_safe(o["email"], f"Aurora — Commande {o['number']} expédiée", email_layout("Commande expédiée", body)))
+        bg(send_email_safe(o["email"], f"Aurora — Commande {o['number']} expédiée", email_layout("Commande expédiée", body)))
     return await db.orders.find_one({"id": oid}, {"_id": 0})
 
 
@@ -986,7 +1000,7 @@ async def admin_pro_decision(user_id: str, data: DecisionIn):
         body = (f'<p>Bonjour {escape(u["name"])},</p><p>Après étude, nous ne pouvons pas valider votre demande de compte professionnel pour le moment.</p>'
                 f'{("<p>Motif : " + escape(data.note) + "</p>") if data.note else ""}<p>Vous pouvez continuer à acheter en tant que particulier.</p>')
         subj, title = "Aurora — Votre demande de compte pro", "Demande de compte pro"
-    asyncio.create_task(send_email_safe(u["email"], subj, email_layout(title, body)))
+    bg(send_email_safe(u["email"], subj, email_layout(title, body)))
     return {"ok": True, "pro_status": status}
 
 
@@ -1012,7 +1026,7 @@ async def admin_reply_quote(qid: str, data: QuoteReplyIn):
     if data.status in ("answered", "declined") and q["status"] != data.status:
         amount = f"<p>Montant proposé : <strong>{data.proposed_amount_ht:.2f} € HT</strong></p>" if data.proposed_amount_ht else ""
         body = f'<p>Bonjour {escape(q["name"])},</p><p>Notre réponse à votre demande de devis <strong>{q["number"]}</strong> :</p>{amount}<p>{escape(data.admin_reply)}</p>'
-        asyncio.create_task(send_email_safe(q["email"], f"Aurora — Réponse à votre devis {q['number']}", email_layout("Réponse à votre devis", body)))
+        bg(send_email_safe(q["email"], f"Aurora — Réponse à votre devis {q['number']}", email_layout("Réponse à votre devis", body)))
     return await db.quotes.find_one({"id": qid}, {"_id": 0})
 
 
@@ -1037,7 +1051,7 @@ async def admin_return_decision(rid: str, data: ReturnDecisionIn):
     if data.status != r["status"] and data.status != "requested":
         txt = "acceptée. Vous recevrez les instructions de renvoi prochainement." if data.status == "accepted" else "refusée."
         body = f'<p>Bonjour {escape(r["name"])},</p><p>Votre demande de retour <strong>{r["number"]}</strong> a été {txt}</p><p>{escape(data.admin_note)}</p>'
-        asyncio.create_task(send_email_safe(r["email"], f"Aurora — Retour {r['number']}", email_layout("Votre demande de retour", body)))
+        bg(send_email_safe(r["email"], f"Aurora — Retour {r['number']}", email_layout("Votre demande de retour", body)))
     return await db.returns.find_one({"id": rid}, {"_id": 0})
 
 
@@ -1110,6 +1124,26 @@ async def admin_upload(file: UploadFile = File(...), user=Depends(require_admin)
     return {"url": f"{base}/api/files/{res['path']}", "path": res["path"]}
 
 
+@admin.get("/emails")
+async def admin_emails():
+    logs = await db.email_logs.find({}, {"_id": 0}).sort("at", -1).to_list(50)
+    return {"provider": EMAIL_PROVIDER, "from": f"{EMAIL_FROM_NAME} <{EMAIL_FROM}>", "admin_notify": os.environ.get("ADMIN_NOTIFY_EMAIL", ""),
+            "brevo_key_set": bool(os.environ.get("BREVO_API_KEY")), "logs": logs}
+
+
+@admin.post("/emails/test")
+async def admin_email_test(user=Depends(require_admin)):
+    to = os.environ.get("ADMIN_NOTIFY_EMAIL") or user["email"]
+    try:
+        await send_email(to=to, subject="Aurora — E-mail de test",
+                         html=email_layout("E-mail de test", "<p>Si vous lisez ce message, l'envoi des e-mails fonctionne.</p>"))
+    except Exception as e:
+        await db.email_logs.insert_one({"to": to, "subject": "Test", "status": "failed", "error": str(e)[:300], "at": now_iso()})
+        return {"ok": False, "to": to, "provider": EMAIL_PROVIDER, "error": str(e)[:500]}
+    await db.email_logs.insert_one({"to": to, "subject": "Test", "status": "sent", "at": now_iso()})
+    return {"ok": True, "to": to, "provider": EMAIL_PROVIDER}
+
+
 @admin.get("/messages")
 async def admin_messages():
     return await db.contact_messages.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
@@ -1124,7 +1158,7 @@ async def seed():
     await db.orders.create_index("id", unique=True)
     await db.password_reset_tokens.create_index("expires_at", expireAfterSeconds=0)
     await db.login_attempts.create_index("identifier")
-    accounts = [(os.environ["ADMIN_EMAIL"], os.environ["ADMIN_PASSWORD"], "Admin Aurora", "admin", "none", None)]
+    accounts = [(os.environ["ADMIN_EMAIL"].strip().lower(), os.environ["ADMIN_PASSWORD"].strip(), "Admin Aurora", "admin", "none", None)]
     if os.environ.get("SEED_DEMO_ACCOUNTS", "false").lower() == "true":  # comptes de test : à NE PAS activer en production
         accounts += [
             ("client@gstore.fr", "Client123!", "Camille Martin", "customer", "none", None),
@@ -1139,9 +1173,9 @@ async def seed():
         elif not verify_password(pw, ex.get("password_hash", "")):
             await db.users.update_one({"email": email}, {"$set": {"password_hash": hash_password(pw)}})
     await db.users.delete_one({"email": "admin@gstore.fr", "role": "admin"})
+    # Catalogue de démo uniquement si la base ne contient AUCUN produit : les produits existants ne sont jamais modifiés
     if os.environ.get("SEED_DEMO_PRODUCTS", "true").lower() == "true" and await db.products.count_documents({}) == 0:
         await db.products.insert_many(build_products(now_iso()))
-    if os.environ.get("SEED_DEMO_PRODUCTS", "true").lower() == "true" and await db.products.count_documents({}) == 0:
         await db.promos.insert_many([
             {"code": "BIENVENUE10", "type": "percent", "value": 10, "expires_at": "2027-12-31", "min_amount": 0, "audience": "b2c", "active": True, "created_at": now_iso()},
             {"code": "PRO50", "type": "amount", "value": 50, "expires_at": "2027-12-31", "min_amount": 500, "audience": "b2b", "active": True, "created_at": now_iso()},
@@ -1150,24 +1184,49 @@ async def seed():
 
 def check_production_config():
     """En production (COOKIE_SECURE=true), refuse de démarrer avec des secrets faibles ou d'exemple."""
-    if not os.environ.get("COOKIE_SECURE", "true").strip().lower() == "true":
+    if not IS_PRODUCTION:
         return
     problems = []
     if len(os.environ.get("JWT_SECRET", "")) < 32 or os.environ.get("JWT_SECRET") == "changez-moi":
         problems.append("JWT_SECRET doit faire au moins 32 caractères (valeur aléatoire)")
-    if len(os.environ.get("ADMIN_PASSWORD", "")) < 10 or os.environ.get("ADMIN_PASSWORD") == "ChangezMoi123!":
+    if len(os.environ.get("ADMIN_PASSWORD", "").strip()) < 10 or os.environ.get("ADMIN_PASSWORD", "").strip() == "ChangezMoi123!":
         problems.append("ADMIN_PASSWORD trop faible (10 caractères minimum, différent de l'exemple)")
+    if not STRIPE_WEBHOOK_SECRET and stripe.api_key:
+        logger.warning("STRIPE_WEBHOOK_SECRET absent : les paiements seront confirmés au retour du client, mais le webhook est refusé")
     if os.environ.get("SEED_DEMO_ACCOUNTS", "false").lower() == "true":
         problems.append("SEED_DEMO_ACCOUNTS doit être false en production")
     if problems:
         raise RuntimeError("Configuration de production invalide : " + " ; ".join(problems))
 
 
+GSI = "https://accounts.google.com/gsi/"
+CSP = "; ".join([
+    "default-src 'self'",
+    f"script-src 'self' {GSI}client",
+    f"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com {GSI}style",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    f"connect-src 'self' {GSI}",
+    f"frame-src {GSI}",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+])
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     resp = await call_next(request)
-    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    h = resp.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    h.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+    h.setdefault("Content-Security-Policy", CSP)
+    if IS_PRODUCTION:
+        h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return resp
 
 

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { api, eur } from "../lib/api";
 import { useCart } from "../context/CartContext";
+import { BANK } from "../lib/company";
 
 export function PaymentSuccess() {
   const [sp] = useSearchParams();
@@ -49,7 +50,7 @@ export function PaymentSuccess() {
       {state.phase === "transfer" && (
         <div className="bg-neutral-100 p-5 mt-6 text-left text-sm space-y-1" data-testid="transfer-info">
           <p className="font-bold uppercase">Coordonnées de virement</p>
-          <p>Bénéficiaire : g_store · IBAN : FR76 XXXX XXXX XXXX XXXX XXXX XXX</p>
+          <p>Bénéficiaire : {BANK.holder} · IBAN : {BANK.iban}</p>
           <p>Référence à indiquer : <b>{state.number}</b></p>
           <p className="text-neutral-500">Votre commande sera préparée dès validation du paiement par notre équipe.</p>
         </div>
