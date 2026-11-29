@@ -1090,12 +1090,12 @@ async def admin_delete_promo(code: str):
 IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif", "image/gif": "gif"}
 
 
-def to_jpeg(raw: bytes) -> bytes:
+def to_jpeg(raw: bytes, max_side: int = 1800, quality: int = 85) -> bytes:
     img = Image.open(io.BytesIO(raw))
     img = ImageOps.exif_transpose(img).convert("RGB")
-    img.thumbnail((1800, 1800))
+    img.thumbnail((max_side, max_side))
     out = io.BytesIO()
-    img.save(out, "JPEG", quality=85, optimize=True)
+    img.save(out, "JPEG", quality=quality, optimize=True)
     return out.getvalue()
 
 
@@ -1142,6 +1142,94 @@ async def admin_email_test(user=Depends(require_admin)):
         return {"ok": False, "to": to, "provider": EMAIL_PROVIDER, "error": str(e)[:500]}
     await db.email_logs.insert_one({"to": to, "subject": "Test", "status": "sent", "at": now_iso()})
     return {"ok": True, "to": to, "provider": EMAIL_PROVIDER}
+
+
+# ---------- Rapatriement des photos hébergées sur des sites externes (Nike, Adidas...) ----------
+PHOTO_JOB = {"_id": "photo_import"}
+DB_SIZE_LIMIT = int(os.environ.get("PHOTO_IMPORT_DB_LIMIT_MB", "440")) * 1024 * 1024  # MongoDB Atlas gratuit : 512 Mo
+
+
+async def external_photo_urls():
+    urls = set()
+    async for p in db.products.find({}, {"_id": 0, "images": 1}):
+        urls.update(u for u in (p.get("images") or []) if u.startswith("http") and "/api/files/" not in u)
+    return sorted(urls)
+
+
+async def db_size():
+    try:
+        st = await db.command("dbstats")
+        return int(max(st.get("storageSize", 0), st.get("dataSize", 0)) + st.get("indexSize", 0))
+    except Exception:
+        return 0
+
+
+async def import_external_photos():
+    urls = await external_photo_urls()
+    await db.jobs.replace_one(PHOTO_JOB, {"status": "running", "total": len(urls), "done": 0, "failed": 0, "bytes": 0, "errors": [],
+                                          "started_at": now_iso(), "updated_at": now_iso()}, upsert=True)
+    base = (os.environ.get("PUBLIC_BASE_URL") or "").rstrip("/")
+    status = "done"
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+               "Accept": "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.8"}
+    try:
+        async with httpx.AsyncClient(timeout=40, follow_redirects=True, headers=headers) as c:
+            for i, url in enumerate(urls):
+                if i % 25 == 0 and await db_size() > DB_SIZE_LIMIT:
+                    status = "stopped_quota"
+                    break
+                try:
+                    if not url.startswith("https://"):
+                        raise ValueError("lien non https")
+                    known = await db.files.find_one({"source_url": url, "is_deleted": False}, {"_id": 0, "storage_path": 1})
+                    if known:
+                        path, size = known["storage_path"], 0
+                    else:
+                        r = await c.get(url)
+                        r.raise_for_status()
+                        if len(r.content) > 20 * 1024 * 1024:
+                            raise ValueError("image trop lourde")
+                        data = await run_in_threadpool(to_jpeg, r.content, 1200, 82)
+                        path = f"{APP_NAME}/products/{new_id('img')}.jpg"
+                        await run_in_threadpool(put_object, path, data, "image/jpeg")
+                        size = len(data)
+                        await db.files.insert_one({"id": new_id("file"), "storage_path": path, "original_filename": url.rsplit("/", 1)[-1][:120],
+                                                   "content_type": "image/jpeg", "size": size, "is_deleted": False, "uploaded_by": "photo_import",
+                                                   "source_url": url, "created_at": now_iso()})
+                    await db.products.update_many({"images": url}, {"$set": {"images.$[x]": f"{base}/api/files/{path}"}}, array_filters=[{"x": url}])
+                    await db.jobs.update_one(PHOTO_JOB, {"$inc": {"done": 1, "bytes": size}, "$set": {"updated_at": now_iso()}})
+                except Exception as e:
+                    await db.jobs.update_one(PHOTO_JOB, {"$inc": {"failed": 1}, "$set": {"updated_at": now_iso()},
+                                                         "$push": {"errors": {"$each": [f"{url[:120]} — {str(e)[:120]}"], "$slice": -30}}})
+    except Exception as e:
+        logger.error(f"Import photos interrompu : {e}")
+        status = "error"
+    await db.jobs.update_one(PHOTO_JOB, {"$set": {"status": status, "finished_at": now_iso(), "updated_at": now_iso()}})
+
+
+async def photo_job_state():
+    job = await db.jobs.find_one(PHOTO_JOB) or {}
+    job.pop("_id", None)
+    # Une tâche « running » sans nouvelle depuis 3 min a été interrompue (redémarrage du serveur)
+    if job.get("status") == "running" and job.get("updated_at", "") < (now() - timedelta(minutes=3)).isoformat():
+        job["status"] = "interrupted"
+    job["remaining"] = len(await external_photo_urls())
+    job["db_size_mb"] = round(await db_size() / 1024 / 1024, 1)
+    return job
+
+
+@admin.get("/photos/import")
+async def admin_photo_import_status():
+    return await photo_job_state()
+
+
+@admin.post("/photos/import")
+async def admin_photo_import_start():
+    if (await photo_job_state()).get("status") == "running":
+        raise HTTPException(409, "Import déjà en cours")
+    await db.jobs.update_one(PHOTO_JOB, {"$set": {"status": "running", "updated_at": now_iso()}}, upsert=True)
+    bg(import_external_photos())
+    return {"ok": True}
 
 
 @admin.get("/messages")

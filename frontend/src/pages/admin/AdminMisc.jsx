@@ -182,3 +182,39 @@ export function AdminEmails() {
     </div>
   );
 }
+
+const JOB_ST = { running: "En cours…", done: "Terminé", stopped_quota: "Arrêté : la base approche de sa limite de stockage", error: "Interrompu par une erreur", interrupted: "Interrompu (serveur redémarré) — relancez pour reprendre" };
+export function AdminPhotos() {
+  const [j, setJ] = useState(null);
+  const load = () => api.get("/admin/photos/import").then((r) => setJ(r.data)).catch(() => {});
+  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (j?.status !== "running") return undefined;
+    const t = setTimeout(load, 3000);
+    return () => clearTimeout(t);
+  }, [j]);
+  const start = async () => {
+    try { await api.post("/admin/photos/import"); toast.success("Import lancé"); load(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  if (!j) return null;
+  const running = j.status === "running";
+  const pct = j.total ? Math.round(((j.done || 0) + (j.failed || 0)) / j.total * 100) : 0;
+  return (
+    <div className="space-y-6 text-sm" data-testid="admin-photos">
+      <div className="card-flat p-5 space-y-2">
+        <p>Les photos hébergées sur les sites des marques (Nike, Adidas, Puma…) peuvent disparaître à tout moment. Cet outil les copie sur votre propre stockage et met à jour les fiches produits. Vos produits ne sont pas modifiés autrement.</p>
+        <p>Photos encore externes : <b>{j.remaining}</b> · Taille de la base : <b>{j.db_size_mb} Mo</b></p>
+        <button onClick={start} disabled={running || !j.remaining} className="btn-primary mt-2" data-testid="photo-import-btn">{running ? "Import en cours…" : j.remaining ? "Rapatrier les photos" : "Toutes les photos sont rapatriées"}</button>
+        {running && <p className="text-neutral-500">Laissez cette page ouverte pendant l'import (plusieurs minutes).</p>}
+      </div>
+      {j.status && (
+        <div className="card-flat p-5 space-y-2">
+          <p>Statut : <b>{JOB_ST[j.status] || j.status}</b></p>
+          {j.total > 0 && <div className="h-2 bg-neutral-200"><div className="h-2 bg-neutral-950" style={{ width: `${pct}%` }} /></div>}
+          <p>{j.done || 0} copiée(s) · {j.failed || 0} échec(s) sur {j.total || 0} · {((j.bytes || 0) / 1024 / 1024).toFixed(1)} Mo ajoutés</p>
+          {!!j.errors?.length && <div className="font-mono text-xs bg-red-50 border border-red-200 p-3 space-y-1 break-all">{j.errors.map((e, i) => <p key={i}>{e}</p>)}</div>}
+        </div>
+      )}
+    </div>
+  );
+}
