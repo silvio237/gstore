@@ -7,9 +7,6 @@ export const SHOP_NAME = "Aurora";
 export const SITE_DOMAIN = "aurora-sport.fr";
 
 export const COMPANY = {
-  // Éditeur du site (particulier, sans société)
-  publisher: "[Votre prénom et nom]",
-  email: "[email de contact]",
   // Hébergeur
   hostName: "Render Services, Inc.",
   hostAddress: "525 Brannan Street, Suite 300, San Francisco, CA 94107, États-Unis",
