@@ -24,7 +24,9 @@ from pydantic import BaseModel, Field, EmailStr
 from core import (db, set_cookie, EMAIL_PROVIDER, client, now, now_iso, new_id, hash_password, verify_password, set_auth_cookies, clear_auth_cookies,
                   decode_token, create_access_token, create_refresh_token, public_user, get_optional_user, get_current_user, require_admin,
                   is_pro, send_email_safe, send_email, email_layout, bg, VAT_RATE, EMAIL_FROM, EMAIL_FROM_NAME)
-from seed_data import build_products, slugify
+from seed_data import build_products, product_slug, slugify
+import migrations
+import seo
 from storage import APP_NAME, init_storage, put_object, get_object
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -577,7 +579,7 @@ async def my_quotes(user=Depends(get_current_user)):
 async def categories():
     out = []
     for c in CATEGORIES:
-        out.append({**c, "count": await db.products.count_documents({"category": c["slug"], "active": True})})
+        out.append({**c, "intro": seo.CATEGORY_INTRO.get(c["slug"], ""), "count": await db.products.count_documents({"category": c["slug"], "active": True})})
     return out
 
 
@@ -641,7 +643,8 @@ async def list_products(request: Request, categorie: str = "", marque: str = "",
 @api.get("/products/{slug}")
 async def get_product(slug: str, request: Request):
     user = await get_optional_user(request)
-    p = await db.products.find_one({"slug": slug, "active": True}, {"_id": 0})
+    p = await db.products.find_one({"slug": slug, "active": True}, {"_id": 0}) \
+        or await db.products.find_one({"old_slugs": slug, "active": True}, {"_id": 0})  # URL d'avant un renommage
     if not p:
         raise HTTPException(404, "Produit introuvable")
     out = shape_product(p, is_pro(user), full=True)
@@ -899,7 +902,7 @@ async def admin_products(q: str = ""):
 async def admin_create_product(data: ProductIn):
     pid = new_id("prd")
     d = normalize_product(data, f"GS-{data.brand[:3].upper()}-{secrets.randbelow(9000) + 1000}")
-    slug = slugify(f"{d['brand']} {d['name']}")
+    slug = product_slug(d["brand"], d["name"])
     if await db.products.find_one({"slug": slug}):
         slug = f"{slug}-{secrets.token_hex(2)}"
     d.update({"id": pid, "slug": slug, "created_at": now_iso(), "popularity": 50})
@@ -1322,6 +1325,7 @@ async def security_headers(request: Request, call_next):
 async def startup():
     check_production_config()
     await seed()
+    await migrations.run(db)
     try:
         await run_in_threadpool(init_storage)
     except Exception as e:
@@ -1338,14 +1342,7 @@ app.include_router(api)
 app.include_router(admin)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=ALLOWED_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
-# Site React compilé servi par l'API (déploiement en un seul service, ex. Render) ; absent en développement
+# Site React compilé servi par l'API (déploiement en un seul service, ex. Render) ; absent en développement.
+# robots.txt, sitemap.xml, llms.txt et pages enrichies pour le référencement : voir seo.py
 FRONTEND_DIR = Path(os.environ.get("FRONTEND_DIR") or Path(__file__).parent / "static").resolve()
-if (FRONTEND_DIR / "index.html").is_file():
-    @app.get("/{path:path}", include_in_schema=False)
-    async def frontend(path: str):
-        if path == "api" or path.startswith("api/"):
-            raise HTTPException(404, "Not Found")
-        file = (FRONTEND_DIR / path).resolve()
-        if path and FRONTEND_DIR in file.parents and file.is_file():
-            return FileResponse(file)
-        return FileResponse(FRONTEND_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+app.include_router(seo.make_router(db, CATEGORIES, FRONTEND_DIR))

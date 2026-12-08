@@ -99,7 +99,7 @@ export default function Checkout() {
           <div className="space-y-3 max-h-64 overflow-auto">
             {q.lines.map((l) => (
               <div key={l.variant_id} className="flex gap-3 text-sm">
-                <img src={l.image} alt="" className="w-12 h-14 object-cover" />
+                <img src={l.image} alt={l.name} className="w-12 h-14 object-cover" />
                 <div className="flex-1"><p className="font-semibold leading-tight">{l.name}</p><p className="text-neutral-500 text-xs">{l.size} · {l.color} × {l.qty}</p></div>
                 <span>{eur(l.line_total)}</span>
               </div>

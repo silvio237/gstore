@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { SlidersHorizontal, X } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
 import { api, CATEGORIES, OFFER_LABEL } from "../lib/api";
 import { ProductCard } from "../components/shop/ProductCard";
+import { useSeo } from "../lib/seo";
 
 const MULTI = ["marque", "taille", "couleur", "offre"];
 
@@ -22,7 +23,8 @@ function FilterGroup({ title, options, param, sp, toggle }) {
   );
 }
 
-function Filters({ sp, setSp, facets }) {
+function Filters({ sp, setSp, facets, category }) {
+  const nav = useNavigate();
   const set = (k, v) => {
     const n = new URLSearchParams(sp);
     v ? n.set(k, v) : n.delete(k);
@@ -37,7 +39,7 @@ function Filters({ sp, setSp, facets }) {
     <div data-testid="filters-panel">
       <div className="pb-5 border-b border-neutral-200">
         <p className="label">Catégorie</p>
-        <select className="input mt-2" value={sp.get("categorie") || ""} onChange={(e) => { const n = new URLSearchParams(sp); MULTI.forEach((m) => n.delete(m)); e.target.value ? n.set("categorie", e.target.value) : n.delete("categorie"); n.delete("page"); setSp(n); }} data-testid="filter-category-select">
+        <select className="input mt-2" value={category || ""} onChange={(e) => { const n = new URLSearchParams(sp); MULTI.forEach((m) => n.delete(m)); n.delete("page"); nav(`/${e.target.value || "catalogue"}${n.toString() ? `?${n}` : ""}`); }} data-testid="filter-category-select">
           <option value="">Toutes</option>
           {CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
         </select>
@@ -65,34 +67,58 @@ function Filters({ sp, setSp, facets }) {
   );
 }
 
-export default function Catalog() {
+// Une catégorie a sa propre URL (/sneakers) ; /catalogue?categorie=… est redirigé
+export default function Catalog({ category = "" }) {
   const [sp, setSp] = useSearchParams();
   const [data, setData] = useState({ items: [], facets: {}, total: 0, pages: 1 });
   const [loading, setLoading] = useState(true);
   const [mobile, setMobile] = useState(false);
   const page = Number(sp.get("page") || 1);
-  const cat = CATEGORIES.find((c) => c.slug === sp.get("categorie"));
+  const cat = CATEGORIES.find((c) => c.slug === category);
+  const base = cat ? `/${cat.slug}` : "/catalogue";
 
   useEffect(() => {
+    if (sp.get("categorie")) return;
     const p = new URLSearchParams(sp);
+    if (category) p.set("categorie", category);
     ["en_stock", "nouveautes"].forEach((k) => p.get(k) && p.set(k, "true"));
     p.set("limite", "12");
     setLoading(true);
     api.get(`/products?${p.toString()}`).then((r) => setData(r.data)).finally(() => setLoading(false));
     window.scrollTo(0, 0);
-  }, [sp]);
+  }, [sp, category]);
 
   const setParam = (k, v) => {
     const n = new URLSearchParams(sp);
     n.set(k, v);
     setSp(n);
   };
+  const [intros, setIntros] = useState({});
+  useEffect(() => { api.get("/categories").then((r) => setIntros(Object.fromEntries(r.data.map((c) => [c.slug, c.intro])))).catch(() => {}); }, []);
+  const pageUrl = (n) => {
+    return n > 1 ? `${base}?page=${n}` : base;
+  };
+  const filtered = ["marque", "taille", "couleur", "q", "prix_min", "prix_max", "en_stock", "nouveautes", "offre", "badge", "tri"].some((k) => sp.get(k));
+  useSeo({
+    title: cat ? `${cat.name}${page > 1 ? ` — page ${page}` : ""}` : `Catalogue articles de sport${page > 1 ? ` — page ${page}` : ""}`,
+    description: (cat && intros[cat.slug]) || "Tous les articles de sport Aurora : maillots, survêtements, Nike Tech, sneakers, ensembles, accessoires, lots et palettes.",
+    canonical: pageUrl(filtered ? 1 : page),
+    noindex: !!sp.get("q"),
+  });
+  if (sp.get("categorie")) {
+    const n = new URLSearchParams(sp);
+    const slug = n.get("categorie");
+    n.delete("categorie");
+    const known = CATEGORIES.some((c) => c.slug === slug);
+    return <Navigate replace to={`/${known ? slug : "catalogue"}${n.toString() ? `?${n}` : ""}`} />;
+  }
   const title = sp.get("q") ? `« ${sp.get("q")} »` : cat ? cat.name : sp.get("badge") === "destock" ? "Déstockage" : sp.get("nouveautes") ? "Nouveautés" : "Catalogue";
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-10">
       <p className="eyebrow">{data.total} produit(s) · prix {data.price_mode}</p>
       <h1 className="font-display text-5xl sm:text-6xl mt-2" data-testid="catalog-title">{title}</h1>
+      {cat && intros[cat.slug] && !sp.get("q") && <p className="max-w-2xl text-neutral-600 mt-4" data-testid="category-intro">{intros[cat.slug]}</p>}
       <div className="flex items-center justify-between mt-8 pb-4 border-b border-neutral-950">
         <button className="lg:hidden btn-outline btn-sm" onClick={() => setMobile(true)} data-testid="open-filters-btn"><SlidersHorizontal className="w-4 h-4" /> Filtres</button>
         <div className="ml-auto flex items-center gap-2">
@@ -106,11 +132,11 @@ export default function Catalog() {
         </div>
       </div>
       <div className="grid lg:grid-cols-[260px_1fr] gap-10 mt-6">
-        <aside className="hidden lg:block"><Filters sp={sp} setSp={setSp} facets={data.facets} /></aside>
+        <aside className="hidden lg:block"><Filters sp={sp} setSp={setSp} facets={data.facets} category={category} /></aside>
         <Sheet open={mobile} onOpenChange={setMobile}>
           <SheetContent side="left" className="overflow-y-auto w-[90vw] max-w-sm">
             <SheetTitle className="font-display text-2xl mb-4">Filtres</SheetTitle>
-            <Filters sp={sp} setSp={setSp} facets={data.facets} />
+            <Filters sp={sp} setSp={setSp} facets={data.facets} category={category} />
           </SheetContent>
         </Sheet>
         <div>
@@ -126,7 +152,7 @@ export default function Catalog() {
           {data.pages > 1 && (
             <div className="flex justify-center gap-2 mt-14" data-testid="pagination">
               {Array.from({ length: data.pages }, (_, i) => i + 1).map((n) => (
-                <button key={n} onClick={() => setParam("page", n)} className={`chip w-10 justify-center ${n === page ? "chip-on" : "chip-off"}`} data-testid={`page-btn-${n}`}>{n}</button>
+                <Link key={n} to={(() => { const q = new URLSearchParams(sp); n > 1 ? q.set("page", n) : q.delete("page"); return `${base}${q.toString() ? `?${q}` : ""}`; })()} aria-current={n === page ? "page" : undefined} className={`chip w-10 justify-center ${n === page ? "chip-on" : "chip-off"}`} data-testid={`page-btn-${n}`}>{n}</Link>
               ))}
             </div>
           )}

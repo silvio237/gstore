@@ -4,9 +4,10 @@ import { toast } from "sonner";
 import { Minus, Plus, Truck, RotateCcw, FileText } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../components/ui/accordion";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../components/ui/dialog";
-import { api, eur, errMsg, OFFER_LABEL } from "../lib/api";
+import { api, eur, errMsg, OFFER_LABEL, CATEGORIES } from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
+import { useSeo } from "../lib/seo";
 import { BadgeList, PriceBlock, ProductCard } from "../components/shop/ProductCard";
 
 const unitFor = (p, q) => [...(p.tiers || [])].sort((a, b) => a.min_qty - b.min_qty).reduce((acc, t) => (q >= t.min_qty ? t.price_ht : acc), p.price);
@@ -91,13 +92,23 @@ export default function Product() {
   useEffect(() => {
     setP(null);
     api.get(`/products/${slug}`).then((r) => {
+      if (r.data.slug !== slug) return nav(`/produit/${r.data.slug}`, { replace: true }); // ancienne URL
       setP(r.data);
       setColor(r.data.colors[0]);
       setSize("");
       setImg(0);
       setQty(r.data.price_mode === "HT" ? r.data.min_qty_pro : 1);
     }).catch(() => setP(false));
-  }, [slug, isPro]);
+  }, [slug, isPro, nav]);
+
+  // marque devant le nom sauf si le nom la contient déjà (« Air Jordan 1 Low »), « JORDAN » → « Jordan »
+  const brand = p ? (p.brand === p.brand.toUpperCase() ? p.brand.charAt(0) + p.brand.slice(1).toLowerCase() : p.brand) : "";
+  const seoName = p ? (p.name.toLowerCase().includes(p.brand.toLowerCase()) ? p.name : `${brand} ${p.name}`) : "";
+  useSeo(p === false ? { title: "Produit introuvable", noindex: true } : {
+    title: seoName,
+    description: p && `${seoName}${p.price != null ? ` à ${eur(p.price)}` : ""} sur Aurora. Livraison 48-72h, retours 14 jours. ${p.description || ""}`.slice(0, 158),
+    canonical: p && `/produit/${p.slug}`,
+  });
 
   const variants = useMemo(() => (p ? p.variants.filter((v) => v.color === color) : []), [p, color]);
   const variant = variants.find((v) => v.size === size);
@@ -116,13 +127,13 @@ export default function Product() {
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8">
-      <p className="text-xs text-neutral-500 mb-6"><Link to="/catalogue" className="hover:underline">Catalogue</Link> / <Link to={`/catalogue?categorie=${p.category}`} className="hover:underline">{p.category}</Link> / {p.name}</p>
+      <p className="text-xs text-neutral-500 mb-6"><Link to="/catalogue" className="hover:underline">Catalogue</Link> / <Link to={`/${p.category}`} className="hover:underline">{CATEGORIES.find((c) => c.slug === p.category)?.name || p.category}</Link> / {p.name}</p>
       <div className="grid lg:grid-cols-[1.2fr_1fr] gap-10 lg:gap-16">
         <div className="grid grid-cols-[72px_1fr] gap-3">
           <div className="flex flex-col gap-2">
             {p.images.map((u, i) => (
               <button key={u} onClick={() => setImg(i)} className={`aspect-square bg-neutral-100 border-2 ${i === img ? "border-neutral-950" : "border-transparent"}`} data-testid={`thumb-${i}`}>
-                <img src={u} alt="" className="w-full h-full object-cover" />
+                <img src={u} alt={`${p.name} — vue ${i + 1}`} className="w-full h-full object-cover" />
               </button>
             ))}
           </div>
@@ -179,7 +190,7 @@ export default function Product() {
             </>
           )}
           <Accordion type="multiple" defaultValue={["desc"]} className="border-t border-neutral-200">
-            <AccordionItem value="desc"><AccordionTrigger className="font-bold uppercase text-sm">Description</AccordionTrigger><AccordionContent className="text-sm text-neutral-700">{p.description}</AccordionContent></AccordionItem>
+            <AccordionItem value="desc"><AccordionTrigger className="font-bold uppercase text-sm">Description</AccordionTrigger><AccordionContent className="text-sm text-neutral-700 whitespace-pre-line">{p.description}</AccordionContent></AccordionItem>
             <AccordionItem value="ship">
               <AccordionTrigger className="font-bold uppercase text-sm">Livraison & retours</AccordionTrigger>
               <AccordionContent className="text-sm text-neutral-700 space-y-2">

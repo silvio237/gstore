@@ -69,7 +69,7 @@ export default function OrderDetail() {
         <div className="divide-y divide-neutral-200 border-y border-neutral-200">
           {o.lines.map((l) => (
             <div key={l.variant_id} className="flex gap-4 py-4 text-sm">
-              <img src={l.image} alt="" className="w-16 h-20 object-cover" />
+              <img src={l.image} alt={l.name} className="w-16 h-20 object-cover" />
               <div className="flex-1"><p className="font-semibold">{l.name}</p><p className="text-neutral-500">{l.size} · {l.color} × {l.qty}</p></div>
               <span className="font-bold">{eur(l.line_total)}</span>
             </div>

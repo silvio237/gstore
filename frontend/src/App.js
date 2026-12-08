@@ -18,11 +18,18 @@ import Admin from "./pages/Admin";
 import { PaymentSuccess, PaymentCancel } from "./pages/PaymentResult";
 import { Login, Register, Forgot, Reset } from "./pages/Auth";
 import { LegalPage, FaqPage, ContactPage, ProLanding } from "./pages/Legal";
+import { useSeo } from "./lib/seo";
+import { CATEGORIES } from "./lib/api";
 
 function ScrollTop() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return null;
+}
+
+function NotFound() {
+  useSeo({ title: "Page introuvable", noindex: true });
+  return <div className="py-32 text-center font-display text-5xl">Page introuvable</div>;
 }
 
 function AppRouter() {
@@ -34,6 +41,7 @@ function AppRouter() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/catalogue" element={<Catalog />} />
+          {CATEGORIES.map((c) => <Route key={c.slug} path={`/${c.slug}`} element={<Catalog key={c.slug} category={c.slug} />} />)}
           <Route path="/produit/:slug" element={<Product />} />
           <Route path="/panier" element={<Cart />} />
           <Route path="/commande" element={<Checkout />} />
@@ -50,7 +58,7 @@ function AppRouter() {
           <Route path="/pages/:slug" element={<LegalPage />} />
           <Route path="/faq" element={<FaqPage />} />
           <Route path="/contact" element={<ContactPage />} />
-          <Route path="*" element={<div className="py-32 text-center font-display text-5xl">Page introuvable</div>} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
       <Footer />

@@ -3,7 +3,7 @@ import Logo from "./Logo";
 import { ShieldCheck, Truck, RotateCcw, Headphones } from "lucide-react";
 
 const COLS = [
-  { title: "Boutique", links: [["Nouveautés", "/catalogue?nouveautes=1"], ["Déstockage", "/catalogue?badge=destock"], ["Sneakers", "/catalogue?categorie=sneakers"], ["Lots & Palettes", "/catalogue?categorie=lots-palettes"]] },
+  { title: "Boutique", links: [["Nouveautés", "/catalogue?nouveautes=1"], ["Déstockage", "/catalogue?badge=destock"], ["Sneakers", "/sneakers"], ["Lots & Palettes", "/lots-palettes"]] },
   { title: "Aide", links: [["FAQ", "/faq"], ["Contact", "/contact"], ["Politique de retours", "/pages/retours"], ["Mon compte", "/compte"]] },
   { title: "Légal", links: [["Mentions légales", "/pages/mentions-legales"], ["CGV particuliers", "/pages/cgv"], ["CGV professionnels", "/pages/cgv-pro"], ["Confidentialité", "/pages/confidentialite"], ["Cookies", "/pages/cookies"]] },
 ];

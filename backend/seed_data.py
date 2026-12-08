@@ -1,5 +1,6 @@
 import random
 import re
+import unicodedata
 
 U = "https://images.unsplash.com/photo-"
 P = "https://images.pexels.com/photos/"
@@ -94,10 +95,17 @@ LOT_COMPO = {
 
 
 def slugify(s):
-    s = s.lower()
-    for a, b in (("é", "e"), ("è", "e"), ("ê", "e"), ("à", "a"), ("ç", "c"), ("'", "")):
-        s = s.replace(a, b)
+    # « Côte d'Ivoire » → cote-divoire (tous les accents, pas seulement é/è/ê/à/ç)
+    s = unicodedata.normalize("NFKD", s.lower().replace("'", "").replace("’", ""))
+    s = "".join(c for c in s if not unicodedata.combining(c))
     return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+
+def product_slug(brand, name, max_len=80):
+    """URL d'un produit : marque + nom, sans répéter la marque (« nike-nike-… », « jordan-air-jordan-… ») et sans dépasser max_len."""
+    b, n = slugify(brand), slugify(name)
+    s = n if f"-{b}-" in f"-{n}-" else f"{b}-{n}"
+    return s if len(s) <= max_len else s[:max_len].rsplit("-", 1)[0]
 
 
 def build_products(now_iso):

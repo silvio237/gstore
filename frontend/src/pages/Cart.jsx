@@ -64,7 +64,7 @@ export default function Cart() {
             const l = line(i.variant_id);
             return (
               <div key={i.variant_id} className="flex gap-4 py-5" data-testid={`cart-line-${i.variant_id}`}>
-                <img src={i.image} alt="" className="w-24 h-28 object-cover bg-neutral-100" />
+                <img src={i.image} alt={i.name} className="w-24 h-28 object-cover bg-neutral-100" />
                 <div className="flex-1 min-w-0">
                   <p className="eyebrow">{i.brand}</p>
                   <Link to={`/produit/${i.slug}`} className="font-semibold hover:underline">{i.name}</Link>

@@ -5,6 +5,7 @@ import { Package, FileText, Truck, Percent, BadgeCheck, Clock } from "lucide-rea
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../components/ui/accordion";
 import { api, errMsg } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
+import { useSeo } from "../lib/seo";
 import { COMPANY as C, COMPANY_INCOMPLETE, SHOP_NAME, SITE_DOMAIN } from "../lib/company";
 
 const CONTACT = "le formulaire de la page Contact du site";
@@ -22,6 +23,7 @@ const PAGES = {
 export function LegalPage() {
   const { slug } = useParams();
   const page = PAGES[slug];
+  useSeo(page ? { title: page[0], description: `${page[0]} du site ${SHOP_NAME}, boutique d'articles de sport de marque pour particuliers et professionnels.`, canonical: `/pages/${slug}` } : { title: "Page introuvable", noindex: true });
   if (!page) return <div className="py-32 text-center font-display text-4xl">Page introuvable</div>;
   return (
     <div className="max-w-3xl mx-auto px-4 py-14" data-testid={`legal-${slug}`}>
@@ -44,6 +46,7 @@ const FAQ = [
 ];
 
 export function FaqPage() {
+  useSeo({ title: "Questions fréquentes", description: "Livraison, retours, paiement, tailles, compte professionnel : toutes les réponses aux questions fréquentes sur Aurora.", canonical: "/faq" });
   return (
     <div className="max-w-3xl mx-auto px-4 py-14" data-testid="faq-page">
       <h1 className="font-display text-5xl sm:text-6xl">FAQ</h1>
@@ -55,6 +58,7 @@ export function FaqPage() {
 export function ContactPage() {
   const [f, setF] = useState({ name: "", email: "", subject: "", message: "" });
   const [sent, setSent] = useState(false);
+  useSeo({ title: "Contact", description: "Une question sur une commande, un produit ou l'espace professionnel ? Écrivez-nous via le formulaire de contact Aurora.", canonical: "/contact" });
   const submit = async (e) => {
     e.preventDefault();
     try { await api.post("/contact", f); setSent(true); } catch (e2) { toast.error(errMsg(e2)); }
@@ -80,6 +84,7 @@ export function ContactPage() {
 
 export function ProLanding() {
   const { user, isPro } = useAuth();
+  useSeo({ title: "Espace pro : grossiste articles de sport en lots et palettes", description: "Revendeurs, clubs et boutiques : achetez des articles de sport de marque en lots et palettes, prix HT dégressifs, paiement différé et devis palette.", canonical: "/espace-pro" });
   return (
     <div data-testid="pro-landing">
       <section className="bg-neutral-950 text-white">
@@ -89,11 +94,11 @@ export function ProLanding() {
             <h1 className="font-display text-6xl sm:text-7xl mt-4 leading-[0.95]">Grossistes,<br />revendeurs,<br /><span className="text-[#D4FF00]">clubs.</span></h1>
             <p className="text-neutral-400 mt-6 max-w-md">Prix HT dégressifs, quantités minimales adaptées, lots, packs et palettes, devis personnalisés et paiement différé.</p>
             <div className="mt-10 flex flex-wrap gap-3">
-              {isPro ? <Link to="/catalogue?categorie=lots-palettes" className="btn-volt">Voir les lots & palettes</Link> : user ? <Link to="/compte" className="btn-volt" data-testid="pro-landing-request-btn">Faire ma demande pro</Link> : <Link to="/inscription?pro=1" className="btn-volt" data-testid="pro-landing-register-btn">Créer mon compte pro</Link>}
+              {isPro ? <Link to="/lots-palettes" className="btn-volt">Voir les lots & palettes</Link> : user ? <Link to="/compte" className="btn-volt" data-testid="pro-landing-request-btn">Faire ma demande pro</Link> : <Link to="/inscription?pro=1" className="btn-volt" data-testid="pro-landing-register-btn">Créer mon compte pro</Link>}
               {!user && <Link to="/connexion" className="btn border-2 border-white text-white hover:bg-white hover:text-neutral-950">J'ai déjà un compte</Link>}
             </div>
           </div>
-          <img src="https://images.pexels.com/photos/4487383/pexels-photo-4487383.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="" className="w-full aspect-[4/3] object-cover" />
+          <img src="https://images.pexels.com/photos/4487383/pexels-photo-4487383.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="Cartons d'articles de sport prêts à l'expédition" loading="lazy" className="w-full aspect-[4/3] object-cover" />
         </div>
       </section>
       <section className="max-w-[1440px] mx-auto px-4 md:px-8 mt-20 grid sm:grid-cols-2 lg:grid-cols-3 gap-px bg-neutral-200 border border-neutral-200">

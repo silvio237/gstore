@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Logo from "./Logo";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { Search, ShoppingBag, User, Menu, Briefcase, Shield } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "../ui/sheet";
 import { useAuth } from "../../context/AuthContext";
@@ -44,7 +44,6 @@ export const Header = () => {
   const { user, isPro, isAdmin } = useAuth();
   const { count } = useCart();
   const [open, setOpen] = useState(false);
-  const { search } = useLocation();
   const navCls = ({ isActive }) => `text-[13px] font-bold uppercase tracking-wider whitespace-nowrap py-1 border-b-2 ${isActive ? "border-neutral-950" : "border-transparent hover:border-neutral-400"}`;
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-neutral-200">
@@ -59,7 +58,7 @@ export const Header = () => {
             <div className="mt-6"><SearchBox onDone={() => setOpen(false)} /></div>
             <nav className="mt-6 flex flex-col">
               {CATEGORIES.map((c) => (
-                <Link key={c.slug} to={`/catalogue?categorie=${c.slug}`} onClick={() => setOpen(false)} className="font-display text-2xl py-2 border-b border-neutral-100" data-testid={`mobile-nav-${c.slug}`}>{c.name}</Link>
+                <Link key={c.slug} to={`/${c.slug}`} onClick={() => setOpen(false)} className="font-display text-2xl py-2 border-b border-neutral-100" data-testid={`mobile-nav-${c.slug}`}>{c.name}</Link>
               ))}
               <Link to="/espace-pro" onClick={() => setOpen(false)} className="font-display text-2xl py-2 text-blue-600">Espace pro</Link>
             </nav>
@@ -68,7 +67,7 @@ export const Header = () => {
            <Link to="/" className="shrink-0" data-testid="logo-link" aria-label="Aurora — accueil"><Logo height={38} /></Link>
         <nav className="hidden lg:flex items-center gap-6 overflow-x-auto">
           {CATEGORIES.map((c) => (
-            <NavLink key={c.slug} to={`/catalogue?categorie=${c.slug}`} className={() => navCls({ isActive: search.includes(`categorie=${c.slug}`) })} data-testid={`nav-${c.slug}`}>
+            <NavLink key={c.slug} to={`/${c.slug}`} className={navCls} data-testid={`nav-${c.slug}`}>
               {c.name}
             </NavLink>
           ))}

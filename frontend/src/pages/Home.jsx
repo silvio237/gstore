@@ -4,6 +4,7 @@ import { ArrowRight, Briefcase, Package, Truck, FileText } from "lucide-react";
 import { api, CATEGORIES } from "../lib/api";
 import { ProductCard } from "../components/shop/ProductCard";
 import { Reassurance } from "../components/shop/Footer";
+import { useSeo } from "../lib/seo";
 
 const HERO = "https://images.unsplash.com/photo-1516934955-a48560318e0b?crop=entropy&cs=srgb&fm=jpg&q=85&w=1600";
 
@@ -26,10 +27,15 @@ function Rail({ title, query, link, testid }) {
 }
 
 export default function Home() {
+  useSeo({
+    title: "Aurora — Articles de sport de marque pour particuliers et pros",
+    description: "Maillots, survêtements, Nike Tech, sneakers et accessoires de marque à l'unité pour les particuliers, en lots et palettes pour les professionnels.",
+    canonical: "/",
+  });
   return (
     <div>
       <section className="relative bg-neutral-950 text-white overflow-hidden grain" data-testid="hero">
-        <img src={HERO} alt="" className="absolute inset-0 w-full h-full object-cover opacity-60" />
+        <img src={HERO} alt="Sportif en tenue d'entraînement" fetchpriority="high" className="absolute inset-0 w-full h-full object-cover opacity-60" />
         <div className="absolute inset-0 bg-gradient-to-r from-neutral-950 via-neutral-950/70 to-transparent" />
         <div className="relative max-w-[1440px] mx-auto px-4 md:px-8 py-24 md:py-36">
           <p className="eyebrow text-[#D4FF00] fade-up">Nouvelle collection · Nike Tech · Adidas · Puma · Jordan</p>
@@ -50,8 +56,8 @@ export default function Home() {
         <h2 className="font-display text-4xl sm:text-5xl mb-8">Catégories</h2>
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
           {CATEGORIES.map((c, i) => (
-            <Link key={c.slug} to={`/catalogue?categorie=${c.slug}`} className={`group relative aspect-[3/4] overflow-hidden bg-neutral-900 ${i === 6 ? "col-span-2 md:col-span-1" : ""}`} data-testid={`category-tile-${c.slug}`}>
-              <img src={c.img} alt={c.name} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition duration-700" />
+            <Link key={c.slug} to={`/${c.slug}`} className={`group relative aspect-[3/4] overflow-hidden bg-neutral-900 ${i === 6 ? "col-span-2 md:col-span-1" : ""}`} data-testid={`category-tile-${c.slug}`}>
+              <img src={c.img} alt={c.name} loading="lazy" className="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition duration-700" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
               <p className="absolute bottom-3 left-3 right-3 font-display text-xl text-white leading-tight">{c.name}</p>
             </Link>
@@ -71,7 +77,7 @@ export default function Home() {
         </div>
       </section>
 
-      <Rail title="Sneakers" query="categorie=sneakers" link="/catalogue?categorie=sneakers" testid="rail-sneakers" />
+      <Rail title="Sneakers" query="categorie=sneakers" link="/sneakers" testid="rail-sneakers" />
 
       <section className="max-w-[1440px] mx-auto px-4 md:px-8 mt-24" data-testid="pro-section">
         <div className="grid lg:grid-cols-2 bg-neutral-950 text-white">
@@ -86,7 +92,7 @@ export default function Home() {
             </div>
             <Link to="/inscription?pro=1" className="btn-volt mt-10" data-testid="home-pro-register-btn">Demander un compte pro</Link>
           </div>
-          <img src="https://images.unsplash.com/photo-1553413077-190dd305871c?crop=entropy&cs=srgb&fm=jpg&q=80&w=1200" alt="Entrepôt" className="w-full h-full min-h-[320px] object-cover" />
+          <img src="https://images.unsplash.com/photo-1553413077-190dd305871c?crop=entropy&cs=srgb&fm=jpg&q=80&w=1200" alt="Entrepôt Aurora : lots et palettes pour les professionnels" loading="lazy" className="w-full h-full min-h-[320px] object-cover" />
         </div>
       </section>
     </div>
